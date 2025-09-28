@@ -1,0 +1,202 @@
+# This workflow will do a clean installation of node dependencies, cache/restore them, build the source code and run tests across different versions of node
+# For /* ==============================
+Go_Rentals Complete Project
+============================== */
+
+/* ---------- Backend: server.js ---------- */
+const express = require('express');
+const bodyParser = require('body-parser');
+const cors = require('cors');
+const app = express();
+
+app.use(bodyParser.json());
+app.use(cors());
+app.use(express.static('public')); // frontend files
+
+let bookings = [];
+let vehicles = [
+  // Example Vehicles (add more to reach 100+)
+  {id:1,type:'bike',name:'Honda Activa 6G',company:'Honda',price:400,img:'https://source.unsplash.com/400x250/?honda,activa',extraKmFee:5,dailyKmLimit:300,fuelType:'Petrol'},
+  {id:2,type:'bike',name:'TVS Jupiter',company:'TVS',price:350,img:'https://source.unsplash.com/400x250/?tvs,jupiter',extraKmFee:5,dailyKmLimit:300,fuelType:'Petrol'},
+  {id:3,type:'bike',name:'Bajaj Pulsar 150',company:'Bajaj',price:500,img:'https://source.unsplash.com/400x250/?bajaj,pulsar',extraKmFee:7,dailyKmLimit:300,fuelType:'Petrol'},
+  {id:4,type:'car',name:'Maruti Alto',company:'Maruti',price:800,img:'https://source.unsplash.com/400x250/?maruti,alto',extraKmFee:10,dailyKmLimit:300,fuelType:'Petrol'},
+  {id:5,type:'car',name:'Hyundai i20',company:'Hyundai',price:1000,img:'https://source.unsplash.com/400x250/?hyundai,i20',extraKmFee:10,dailyKmLimit:300,fuelType:'Petrol'},
+  {id:6,type:'car',name:'Maruti Swift',company:'Maruti',price:900,img:'https://source.unsplash.com/400x250/?maruti,swift',extraKmFee:10,dailyKmLimit:300,fuelType:'Petrol'},
+  {id:7,type:'car',name:'Mahindra Scorpio',company:'Mahindra',price:2200,img:'https://source.unsplash.com/400x250/?mahindra,scorpio',extraKmFee:15,dailyKmLimit:300,fuelType:'Diesel'},
+  {id:8,type:'car',name:'Maruti CNG WagonR',company:'Maruti',price:950,img:'https://source.unsplash.com/400x250/?maruti,wagonr',extraKmFee:10,dailyKmLimit:300,fuelType:'CNG'},
+  {id:9,type:'car',name:'Tata Nexon EV',company:'Tata',price:3000,img:'https://source.unsplash.com/400x250/?tata,nexon,ev',extraKmFee:12,dailyKmLimit:300,fuelType:'Electric'},
+  {id:10,type:'bike',name:'Ather 450X',company:'Ather',price:900,img:'https://source.unsplash.com/400x250/?ather,450x',extraKmFee:8,dailyKmLimit:300,fuelType:'Electric'},
+  // Add remaining vehicles up to 100+ with similar structure
+];
+
+// Booking API
+app.post('/book',(req,res)=>{
+  const {vehicleId,pickup,ret,kmsDriven,advancePayment} = req.body;
+  const vehicle = vehicles.find(v=>v.id===vehicleId);
+  if(!vehicle) return res.json({success:false,message:'Vehicle not found'});
+
+  const start=new Date(pickup);
+  const end=new Date(ret);
+  const days=Math.ceil((end-start)/(1000*60*60*24))||1;
+
+  let total=vehicle.price*days;
+  let extraKmCharge=0;
+  if(kmsDriven && kmsDriven>vehicle.dailyKmLimit*days){
+    extraKmCharge=(kmsDriven-vehicle.dailyKmLimit*days)*vehicle.extraKmFee;
+    total+=extraKmCharge;
+  }
+
+  const platform_fee=total*0.05;
+  const advanceRequired=total*0.25;
+  if(!advancePayment || advancePayment<advanceRequired){
+    return res.json({success:false,message:`Advance payment required: ₹${advanceRequired}`});
+  }
+
+  bookings.push({
+    id: bookings.length+1,
+    vehicleId,
+    pickup,
+    ret,
+    kmsDriven,
+    total,
+    extraKmCharge,
+    platform_fee,
+    advancePayment,
+    status:'Pending Satisfaction'
+  });
+
+  res.json({success:true,message:'Booking received. Waiting for provider confirmation.',total,extraKmCharge,platform_fee});
+});
+
+// Satisfaction tick API
+app.post('/confirm-booking',(req,res)=>{
+  const {bookingId}=req.body;
+  const booking=bookings.find(b=>b.id===bookingId);
+  if(!booking) return res.json({success:false,message:'Booking not found'});
+  booking.status='Confirmed';
+  res.json({success:true,message:'Booking confirmed by provider.'});
+});
+
+app.listen(3000,()=>console.log('Go_Rentals backend running on port 3000'));
+
+
+/* ---------- Frontend: public/index.html ---------- */
+/*
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Go_Rentals</title>
+</head>
+<body>
+<h1>Go_Rentals 🚗</h1>
+
+<!-- Language Selection -->
+<select id="language" onchange="setLanguage()">
+  <option value="en">English</option>
+  <option value="hi">हिंदी</option>
+  <option value="te">తెలుగు</option>
+  <option value="ta">தமிழ்</option>
+  <option value="bn">বাংলা</option>
+  <option value="mr">मराठी</option>
+  <option value="gu">ગુજરાતી</option>
+  <option value="pa">ਪੰਜਾਬੀ</option>
+  <option value="kn">ಕನ್ನಡ</option>
+  <option value="ml">മലയാളം</option>
+</select>
+
+<!-- Filters -->
+<select id="type">
+  <option value="">All Types</option>
+  <option value="car">Car</option>
+  <option value="bike">Bike</option>
+</select>
+<select id="fuelType">
+  <option value="">All Fuel Types</option>
+  <option value="Petrol">Petrol</option>
+  <option value="Diesel">Diesel</option>
+  <option value="CNG">CNG</option>
+  <option value="Electric">Electric</option>
+</select>
+
+<div id="vehicleList"></div>
+
+<h3>Booking</h3>
+<label>Pickup Date & Time</label><input type="datetime-local" id="pickup"><br>
+<label>Return Date & Time</label><input type="datetime-local" id="return"><br>
+<label>Total KMs expected</label><input type="number" id="kmsDriven"><br>
+<label>Advance Payment (₹)</label><input type="number" id="advancePayment"><br>
+<label><input type="checkbox" id="satisfactionTick"> Vehicle condition satisfied / Provider tick</label><br>
+<button onclick="bookVehicle()">Pay & Book</button>
+
+<script>
+let selectedVehicle=null;
+const vehicles=${JSON.stringify(vehicles)};
+
+function loadVehicles(){
+  const list=document.getElementById('vehicleList');
+  list.innerHTML='';
+  vehicles.forEach(v=>{
+    const div=document.createElement('div');
+    div.innerHTML=`
+      <img src="${v.img}" width="150">
+      <h4>${v.name} (${v.fuelType}) - ₹${v.price}/day</h4>
+      <button onclick="selectVehicle(${v.id})">Select</button>
+    `;
+    list.appendChild(div);
+  });
+}
+
+function selectVehicle(id){
+  selectedVehicle=vehicles.find(v=>v.id===id);
+  alert('Selected: '+selectedVehicle.name);
+}
+
+function bookVehicle(){
+  if(!selectedVehicle){alert('Select vehicle first');return;}
+  const pickup=document.getElementById('pickup').value;
+  const ret=document.getElementById('return').value;
+  const kmsDriven=parseInt(document.getElementById('kmsDriven').value)||0;
+  const advancePayment=parseFloat(document.getElementById('advancePayment').value);
+  fetch('http://localhost:3000/book',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({vehicleId:selectedVehicle.id,pickup,ret,kmsDriven,advancePayment})
+  }).then(res=>res.json()).then(data=>{
+    alert(data.message+'\\nTotal: ₹'+data.total+' Extra KM: ₹'+data.extraKmCharge+' Platform fee: ₹'+data.platform_fee);
+  });
+}
+
+loadVehicles();
+</script>
+</body>
+</html>
+*/ information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-nodejs
+
+name: Node.js CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build:
+
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        node-version: [18.x, 20.x, 22.x]
+        # See supported Node.js release schedule at https://nodejs.org/en/about/releases/
+
+    steps:
+    - uses: actions/checkout@v4
+    - name: Use Node.js ${{ matrix.node-version }}
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ matrix.node-version }}
+        cache: 'npm'
+    - run: npm ci
+    - run: npm run build --if-present
+    - run: npm test
